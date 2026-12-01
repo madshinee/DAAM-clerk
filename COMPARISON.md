@@ -49,10 +49,31 @@ The API's code is the same. Only these files changed (package names were kept so
 - **Keycloak:** enterprise/on-premise, data must stay in-house, SAML/LDAP/AD, many apps in different stacks sharing one login, fine-grained RBAC, no per-user cost.
 - **Clerk:** a JS/TS product (especially Next.js) that needs good-looking auth fast, small team, no wish to operate an identity server, OK with SaaS and per-user pricing.
 
+## End-to-end tests: what carried over
+
+| Keycloak (`DAAM/tests-selenium`) | Clerk (`tests-selenium/test_e2e_clerk.py`) |
+|---|---|
+| A1 login journey, tokens, logout | A1 same journey; token is in the `__session` cookie (60 s), not in JS memory |
+| C1 wrong password | C1 wrong verification code (passwordless sign-in) |
+| C2 session closed after logout | C2 same; checked through the Clerk Backend API |
+| C3 API without token: 401 | C3 same |
+| D1 unregistered `redirect_uri` | Not applicable: Clerk's sign-in does not use the OAuth authorization-code flow |
+| D2 authorization code replay | Not applicable (same reason) |
+| D3 refresh token revoked at logout | **D4: revoked session, but an already issued JWT stays valid until it expires (60 s max)** |
+| D4 wrong PKCE `code_verifier` | Not applicable (same reason) |
+| | D1 role required (200 with role, 403 without) |
+| | D2 tampered payload: 401; D3 `alg=none`: 401; D5 expired token: 401 |
+
+**Key lesson:** with Keycloak the tests focused on the OAuth2/OIDC protocol, because Keycloak runs it.
+With Clerk the protocol is hidden, so what matters is how the API validates the JWT (signature, issuer,
+expiry, role). Revocation is the main trade-off: Keycloak can revoke instantly, while Clerk relies on
+very short-lived tokens because the API never calls Clerk to check them.
+
 ## Things that did not carry over
 
 - `realm-export.json` (no import format; configure in the dashboard or via the Backend API)
 - The `bzhcamp` FreeMarker login theme (replaced by Clerk's `appearance` styling)
 - The Postgres and SMTP containers for Keycloak
 - The Angular app (replaced by Next.js, which has an official Clerk SDK)
+- The OAuth2/PKCE protocol tests (D1, D2, D4 of the Keycloak suite)
 - The Keycloak OAuth2 flow in Swagger UI (replaced by "paste a bearer token")

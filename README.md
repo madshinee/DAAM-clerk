@@ -53,3 +53,21 @@ Open http://localhost:3000 → sign up → **Protected page**.
 | Error 403 | Signed in but no `user` role → step 1.3 / 1.4 |
 | Error 401 | API doesn't trust the token → check `CLERK_ISSUER` |
 | API unreachable | API not running on 8091 |
+
+## 4. End-to-end tests (Selenium)
+
+Port of `G:\DAAM\tests-selenium`. Needs the API and the web app running, Chrome, and the keys in `web/.env.local`.
+
+```powershell
+cd tests-selenium
+pip install -r requirements.txt
+python test_e2e_clerk.py            # demo mode: banner + pauses so a human can follow
+python test_e2e_clerk.py --fast     # no pauses
+python test_e2e_clerk.py --slow     # also D5 (token expiry, ~2 min wait)
+python test_e2e_clerk.py --only D   # one group: A, C or D
+```
+
+The script creates (or reuses) two test users in the Clerk **development** instance:
+`nacho+clerk_test@example.com` (role `user`) and `rouhou+clerk_test@example.com` (no role).
+`+clerk_test` addresses receive no email; the verification code is always `424242`.
+Screenshots go to `tests-selenium/captures/`.

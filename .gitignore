@@ -3,3 +3,4 @@ api/target/
 *.iml
 .env
 .env.local
+__pycache__/
