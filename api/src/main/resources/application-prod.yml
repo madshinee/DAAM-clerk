@@ -1,0 +1,25 @@
+# Production profile: SPRING_PROFILES_ACTIVE=prod
+# Required environment variables:
+#   CLERK_ISSUER              Frontend API URL of the Clerk PRODUCTION instance
+#   CLERK_AUTHORIZED_PARTIES  Public origin(s) of the frontend, e.g. https://planets.example.com
+
+clerk:
+  # Every browser token carries "azp": a token without it is refused.
+  require-azp: true
+
+# No Swagger UI / OpenAPI description in production (SecurityConfig then also stops
+# allowing these paths and adds a deny-all Content-Security-Policy).
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+server:
+  # Behind a reverse proxy / load balancer that terminates HTTPS: trust X-Forwarded-* headers
+  # so Spring knows the request was HTTPS (needed for HSTS).
+  forward-headers-strategy: native
+
+logging:
+  pattern:
+    console: "%d{ISO8601} %-5level [%t] %logger{36}: %msg%n"

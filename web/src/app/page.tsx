@@ -14,6 +14,7 @@ export default async function Home() {
         </p>
         <Link
           href="/planets"
+          prefetch={false}
           className="inline-block rounded-md bg-zinc-900 px-4 py-2 text-sm text-white dark:bg-white dark:text-zinc-900"
         >
           Go to planets

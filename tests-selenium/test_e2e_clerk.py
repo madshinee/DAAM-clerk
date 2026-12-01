@@ -12,7 +12,9 @@ Lancement :
     python test_e2e_clerk.py                 # tous les scénarios (A, C, D)
     python test_e2e_clerk.py --only A        # parcours fonctionnel (navigateur)
     python test_e2e_clerk.py --only C        # sécurité côté application (navigateur + API)
-    python test_e2e_clerk.py --only D        # validation des jetons par l'API (requests, sans navigateur)
+    python test_e2e_clerk.py --only H        # en-têtes de sécurité, CORS, exposition (requests)
+    python test_e2e_clerk.py --only D        # validation des jetons par l'API et attaques JWT
+    python test_e2e_clerk.py --prod          # API en profil prod : vérifie aussi H4 (Swagger coupé)
     python test_e2e_clerk.py --headless      # scénarios A/C sans fenêtre Chrome
     python test_e2e_clerk.py --slow          # ajoute D5 (expiration du jeton, environ 2 min d'attente)
     python test_e2e_clerk.py --pause 5       # mode démo : pauses de 5 s au lieu de 3
@@ -28,11 +30,15 @@ Correspondance avec la version Keycloak :
     C3  API sans token            -> identique
     D1-D4 protocole OAuth2/PKCE   -> remplacés : Clerk n'utilise pas ce flux pour sa connexion.
                                     On teste à la place ce que l'API vérifie : rôle, signature,
-                                    algorithme, révocation, expiration.
+                                    algorithme (none, confusion HS256), kid/jwk, azp,
+                                    révocation, expiration.
+    H1-H4 (nouveau)               -> en-têtes de sécurité, CSP avec nonce, CORS, Swagger en prod.
 
 Captures dans ./captures. Chaque étape est indépendante : un échec n'empêche pas les suivantes.
 """
 import base64
+import hashlib
+import hmac
 import json
 import os
 import pathlib
@@ -402,20 +408,109 @@ def c3_acces_api_sans_login():
         d.quit()
 
 
-# ===================== D : validation des jetons par l'API (requests, sans navigateur) =====================
-def d1_role_requis(ctx):
-    _, jwt = new_session_token(ctx["user_id"])
-    check("D1 Jeton valide avec le rôle « user » : HTTP 200", api_planets(jwt).status_code == 200)
+# ===================== H : en-têtes de sécurité et exposition (requests, sans navigateur) =====================
+def _nonce(csp):
+    return csp.split("'nonce-", 1)[1].split("'", 1)[0] if "'nonce-" in csp else ""
 
-    _, jwt_norole = new_session_token(ctx["norole_id"])
-    check("D1 Jeton valide sans rôle : HTTP 403 (authentifié mais pas autorisé)",
+
+def h1_entetes_front():
+    r1 = requests.get(APP, timeout=10)
+    r2 = requests.get(APP, timeout=10)
+    h = r1.headers
+    csp = h.get("Content-Security-Policy", "")
+    check("H1 Front : pas d'en-tête X-Powered-By (framework non annoncé)", "X-Powered-By" not in h)
+    check("H1 Front : Content-Security-Policy présente avec 'strict-dynamic' et un nonce",
+          "'strict-dynamic'" in csp and "'nonce-" in csp)
+    check("H1 Front : CSP interdit l'intégration en iframe (frame-ancestors 'none')", "frame-ancestors 'none'" in csp)
+    check("H1 Front : CSP interdit les plugins (object-src 'none')", "object-src 'none'" in csp)
+    nonce1, nonce2 = _nonce(csp), _nonce(r2.headers.get("Content-Security-Policy", ""))
+    check("H1 Front : nonce différent à chaque requête", bool(nonce1) and bool(nonce2) and nonce1 != nonce2)
+    check("H1 Front : les balises <script> de la page portent le nonce", f'nonce="{nonce1}"' in r1.text)
+    check("H1 Front : Strict-Transport-Security", "max-age=" in h.get("Strict-Transport-Security", ""))
+    check("H1 Front : X-Frame-Options DENY", h.get("X-Frame-Options") == "DENY")
+    check("H1 Front : X-Content-Type-Options nosniff", h.get("X-Content-Type-Options") == "nosniff")
+    check("H1 Front : Referrer-Policy définie", bool(h.get("Referrer-Policy")))
+    check("H1 Front : Permissions-Policy définie", "camera=()" in h.get("Permissions-Policy", ""))
+
+
+def h2_entetes_api():
+    h = requests.get(f"{SERVICE}/public", timeout=10).headers
+    check("H2 API : X-Frame-Options DENY", h.get("X-Frame-Options") == "DENY")
+    check("H2 API : X-Content-Type-Options nosniff", h.get("X-Content-Type-Options") == "nosniff")
+    check("H2 API : Referrer-Policy no-referrer", h.get("Referrer-Policy") == "no-referrer")
+    check("H2 API : réponses non mises en cache (Cache-Control no-store)", "no-store" in h.get("Cache-Control", ""))
+    body = api_planets("token-invalide").text.lower()
+    check("H2 API : erreur sans trace technique (pas de stack trace ni d'exception)",
+          "exception" not in body and "at org." not in body)
+
+
+def h3_cors():
+    front = APP.rstrip("/")
+    pre = {"Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization"}
+    ok = requests.options(f"{SERVICE}/planets", headers={"Origin": front, **pre}, timeout=10)
+    check("H3 CORS : origine du front autorisée", ok.headers.get("Access-Control-Allow-Origin") == front)
+    evil = requests.options(f"{SERVICE}/planets", headers={"Origin": "https://evil.example", **pre}, timeout=10)
+    check("H3 CORS : origine inconnue refusée (pas d'Access-Control-Allow-Origin)",
+          "Access-Control-Allow-Origin" not in evil.headers)
+    delete = requests.options(f"{SERVICE}/planets", timeout=10,
+                              headers={"Origin": front, "Access-Control-Request-Method": "DELETE"})
+    check("H3 CORS : méthode DELETE non autorisée (seulement GET)",
+          "DELETE" not in delete.headers.get("Access-Control-Allow-Methods", ""))
+
+
+def h4_swagger_prod():
+    docs = requests.get(f"{SERVICE}/v3/api-docs", timeout=10)
+    ui = requests.get(f"{SERVICE}/swagger-ui.html", timeout=10, allow_redirects=False)
+    if "--prod" not in sys.argv:
+        print(f"   (H4 ignoré sans --prod : /v3/api-docs répond HTTP {docs.status_code})", flush=True)
+        return
+    check("H4 Prod : description OpenAPI non exposée", docs.status_code != 200)
+    check("H4 Prod : Swagger UI non exposé", ui.status_code not in (200, 302))
+    csp = requests.get(f"{SERVICE}/public", timeout=10).headers.get("Content-Security-Policy", "")
+    check("H4 Prod : API avec CSP « default-src 'none' »", "default-src 'none'" in csp)
+
+
+# ===================== D : validation des jetons par l'API (jetons de vrais navigateurs) =====================
+def browser_session_token(email):
+    """Connexion dans un Chrome invisible et récupération du vrai jeton de session (cookie __session).
+    Un jeton de navigateur contient "azp", exigé par l'API. Durée de vie : 60 s."""
+    global DEMO
+    saved, DEMO = DEMO, False
+    o = webdriver.ChromeOptions()
+    o.add_argument("--headless=new")
+    o.add_argument("--window-size=1400,900")
+    d = webdriver.Chrome(options=o)
+    try:
+        d.get(APP + "planets")
+        wait(d, lambda x: on_clerk_sign_in(x))
+        clerk_sign_in(d, email)
+        wait(d, lambda x: on_app(x) and x.get_cookie("__session"))
+        return d.get_cookie("__session")["value"]
+    finally:
+        d.quit()
+        DEMO = saved
+
+
+def forge(header, claims, signature=b""):
+    return f"{b64url(json.dumps(header).encode())}.{b64url(json.dumps(claims).encode())}.{b64url(signature)}"
+
+
+def signing_input(header, claims):
+    return f"{b64url(json.dumps(header).encode())}.{b64url(json.dumps(claims).encode())}".encode()
+
+
+def d1_role_requis(ctx):
+    jwt = browser_session_token(USER_EMAIL)
+    check("D1 Jeton de navigateur avec le rôle « user » : HTTP 200", api_planets(jwt).status_code == 200)
+    jwt_norole = browser_session_token(NOROLE_EMAIL)
+    check("D1 Jeton de navigateur sans rôle : HTTP 403 (authentifié mais pas autorisé)",
           api_planets(jwt_norole).status_code == 403)
     ctx["jwt_norole"] = jwt_norole
 
 
 def d2_jeton_falsifie(ctx):
-    # On s'ajoute le rôle « user » dans le payload sans pouvoir re-signer : la signature ne correspond plus.
-    header, payload, signature = ctx["jwt_norole"].split(".")
+    # On s'ajoute des rôles dans le payload sans pouvoir re-signer : la signature ne correspond plus.
+    header, _, signature = ctx["jwt_norole"].split(".")
     claims = decode_payload(ctx["jwt_norole"])
     claims["roles"] = ["user", "admin"]
     forged = f"{header}.{b64url(json.dumps(claims).encode())}.{signature}"
@@ -425,12 +520,79 @@ def d2_jeton_falsifie(ctx):
 def d3_algorithme_none(ctx):
     claims = decode_payload(ctx["jwt_norole"])
     claims["roles"] = ["user"]
-    unsigned = f"{b64url(json.dumps({'alg': 'none', 'typ': 'JWT'}).encode())}.{b64url(json.dumps(claims).encode())}."
-    check("D3 Jeton non signé (alg=none) : HTTP 401", api_planets(unsigned).status_code == 401)
+    check("D3 Jeton non signé (alg=none) : HTTP 401",
+          api_planets(forge({"alg": "none", "typ": "JWT"}, claims)).status_code == 401)
+
+
+def _clerk_public_key():
+    from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
+    jwk = requests.get(f"{ISSUER}/.well-known/jwks.json", timeout=10).json()["keys"][0]
+
+    def num(v):
+        return int.from_bytes(base64.urlsafe_b64decode(v + "=" * (-len(v) % 4)), "big")
+
+    return jwk["kid"], RSAPublicNumbers(num(jwk["e"]), num(jwk["n"])).public_key()
+
+
+def d6_confusion_algorithme(ctx):
+    # Attaque classique : signer en HMAC (HS256) avec la clé PUBLIQUE de Clerk comme secret.
+    # Une API qui ferait confiance au champ "alg" du jeton vérifierait cette signature avec la clé publique.
+    from cryptography.hazmat.primitives import serialization
+    kid, public_key = _clerk_public_key()
+    claims = decode_payload(ctx["jwt_norole"])
+    claims["roles"] = ["user"]
+    for label, fmt in (("PEM", serialization.Encoding.PEM), ("DER", serialization.Encoding.DER)):
+        secret = public_key.public_bytes(fmt, serialization.PublicFormat.SubjectPublicKeyInfo)
+        header = {"alg": "HS256", "typ": "JWT", "kid": kid}
+        sig = hmac.new(secret, signing_input(header, claims), hashlib.sha256).digest()
+        check(f"D6 Confusion RS256/HS256 (HMAC avec la clé publique {label}) : HTTP 401",
+              api_planets(forge(header, claims, sig)).status_code == 401)
+
+
+def d7_manipulation_kid(ctx):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+    kid, _ = _clerk_public_key()
+    claims = decode_payload(ctx["jwt_norole"])
+    claims["roles"] = ["user"]
+    attacker = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+    def sign(h):
+        return attacker.sign(signing_input(h, claims), padding.PKCS1v15(), hashes.SHA256())
+
+    h = {"alg": "RS256", "typ": "JWT", "kid": "attacker-key"}
+    check("D7 Jeton signé avec la clé de l'attaquant, kid inconnu : HTTP 401",
+          api_planets(forge(h, claims, sign(h))).status_code == 401)
+
+    h = {"alg": "RS256", "typ": "JWT", "kid": kid}
+    check("D7 Jeton signé avec la clé de l'attaquant, kid de Clerk : HTTP 401",
+          api_planets(forge(h, claims, sign(h))).status_code == 401)
+
+    pub = attacker.public_key().public_numbers()
+
+    def to_b64(i):
+        return b64url(i.to_bytes((i.bit_length() + 7) // 8, "big"))
+
+    h = {"alg": "RS256", "typ": "JWT", "kid": kid, "jwk": {"kty": "RSA", "e": to_b64(pub.e), "n": to_b64(pub.n)}}
+    check("D7 Clé de l'attaquant injectée dans l'en-tête (jwk) : HTTP 401",
+          api_planets(forge(h, claims, sign(h))).status_code == 401)
+
+    h = {"alg": "HS256", "typ": "JWT", "kid": "../../../../../../dev/null"}
+    sig = hmac.new(b"", signing_input(h, claims), hashlib.sha256).digest()
+    check("D7 kid avec chemin de fichier (path traversal) et secret vide : HTTP 401",
+          api_planets(forge(h, claims, sig)).status_code == 401)
+
+
+def d8_jeton_sans_azp(ctx):
+    # Jeton correctement signé par Clerk et avec le bon rôle, mais émis côté serveur : pas d'azp.
+    _, jwt = new_session_token(ctx["user_id"])
+    check("D8 Jeton signé par Clerk mais sans azp (émis hors navigateur) : HTTP 401 (require-azp)",
+          "azp" not in decode_payload(jwt) and api_planets(jwt).status_code == 401)
 
 
 def d4_revocation(ctx):
-    session_id, jwt = new_session_token(ctx["user_id"])
+    jwt = browser_session_token(USER_EMAIL)
+    session_id = decode_payload(jwt)["sid"]
     clerk("POST", f"/sessions/{session_id}/revoke")
     check("D4 Session révoquée côté Clerk",
           clerk("GET", f"/sessions/{session_id}")["status"] == "revoked")
@@ -449,7 +611,7 @@ def d4_revocation(ctx):
 
 
 def d5_expiration(ctx):
-    _, jwt = new_session_token(ctx["user_id"])
+    jwt = browser_session_token(USER_EMAIL)
     claims = decode_payload(jwt)
     # Spring Security tolère 60 s de décalage d'horloge après "exp".
     delay = max(0, claims["exp"] - time.time()) + 65
@@ -475,11 +637,20 @@ if __name__ == "__main__":
         run("C1", c1_mauvais_code)
         run("C2", c2_session_apres_deconnexion)
         run("C3", c3_acces_api_sans_login)
+    if only in (None, "H"):
+        run("H1", h1_entetes_front)
+        run("H2", h2_entetes_api)
+        run("H3", h3_cors)
+        run("H4", h4_swagger_prod)
     if only in (None, "D") and "user_id" in ctx:
         run("D1", d1_role_requis, ctx)
         if "jwt_norole" in ctx:
+            # Jeton de 60 s : les attaques qui le réutilisent s'enchaînent juste après D1.
             run("D2", d2_jeton_falsifie, ctx)
             run("D3", d3_algorithme_none, ctx)
+            run("D6", d6_confusion_algorithme, ctx)
+            run("D7", d7_manipulation_kid, ctx)
+        run("D8", d8_jeton_sans_azp, ctx)
         run("D4", d4_revocation, ctx)
         if "--slow" in sys.argv:
             run("D5", d5_expiration, ctx)

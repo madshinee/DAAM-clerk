@@ -21,7 +21,7 @@ The API's code is the same. Only these files changed (package names were kept so
 | `SecurityConfig` | `/planets` now needs `ROLE_user` (was `ROLE_realm_user`); CORS allows `http://localhost:3000` | New role mapping, new frontend port |
 | `OpenApiConfig` | Swagger uses a plain bearer token instead of the Keycloak OAuth2 flow | Clerk is not exposed as an OAuth2 auth server for this app |
 | `PlanetsServiceController` | Removed `logger.info(request.getHeader("Authorization"))` | It logged full bearer tokens (a security bug in the original) |
-| `pom.xml` | Byte Buddy 1.17.7, JaCoCo 0.8.14 | Tests failed on JDK 25 (the original project has the same issue) |
+| `pom.xml` | Spring Boot 4.2, JaCoCo 0.8.14 | Tests failed on JDK 25 (the original project has the same issue) |
 
 **The key point:** the resource server only trusts *a signed JWT from a known issuer*. Switching identity provider = changing the issuer, the JWKS URL and how roles are read. Signature checking, the filter chain, the controllers and the tests stay the same.
 

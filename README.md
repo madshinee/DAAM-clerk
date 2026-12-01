@@ -35,7 +35,7 @@ mvn spring-boot:run
 `mvn` is not on PATH on this PC; either run it from IntelliJ or use
 `& "$HOME\.m2\wrapper\dists\apache-maven-3.8.5-bin\5i5jha092a3i37g0paqnfr15e0\apache-maven-3.8.5\bin\mvn.cmd" spring-boot:run`.
 
-Tests: `mvn test` (13 tests). Swagger: http://localhost:8091/swagger-ui.html (paste a token in *Authorize*).
+Tests: `mvn test` (14 tests). Swagger (dev only): http://localhost:8091/swagger-ui.html (paste a token in *Authorize*).
 
 ## 3. Run the web app
 
@@ -44,6 +44,8 @@ cd web
 copy .env.example .env.local   # then put your keys in .env.local
 npm run dev
 ```
+
+Production build: `npm run build` then `npm start` (same port 3000).
 
 Open http://localhost:3000 → sign up → **Protected page**.
 
@@ -64,8 +66,11 @@ pip install -r requirements.txt
 python test_e2e_clerk.py            # demo mode: banner + pauses so a human can follow
 python test_e2e_clerk.py --fast     # no pauses
 python test_e2e_clerk.py --slow     # also D5 (token expiry, ~2 min wait)
-python test_e2e_clerk.py --only D   # one group: A, C or D
+python test_e2e_clerk.py --only D   # one group: A, C, H or D
 ```
+
+Groups: **A** login journey, **C** app security, **H** security headers / CSP / CORS,
+**D** token validation and JWT attacks (role, tampering, `alg=none`, HS256 confusion, `kid`/`jwk`, `azp`, revocation, expiry).
 
 The script creates (or reuses) two test users in the Clerk **development** instance:
 `nacho+clerk_test@example.com` (role `user`) and `rouhou+clerk_test@example.com` (no role).

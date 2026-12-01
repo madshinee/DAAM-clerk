@@ -22,7 +22,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <ClerkProvider>
+    // dynamic: Clerk renders its <script> tags per request with the CSP nonce (see src/proxy.ts)
+    <ClerkProvider dynamic>
       <html
         lang="en"
         className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
@@ -31,11 +32,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <header className="flex items-center justify-between gap-4 border-b border-zinc-200 px-6 py-3 dark:border-zinc-800">
             <nav className="flex items-center gap-4 text-sm">
               <Link href="/" className="font-semibold">Planets</Link>
-              <Link href="/planets" className="text-zinc-600 hover:underline dark:text-zinc-400">
+              <Link href="/planets" prefetch={false} className="text-zinc-600 hover:underline dark:text-zinc-400">
                 Protected page
               </Link>
             </nav>
-            {/* Session-dependent UI: rendered per request, inside Suspense (cacheComponents) */}
+            {/* Session-dependent UI, streamed inside Suspense */}
             <Suspense fallback={<div className="h-8 w-8" />}>
             <div className="flex items-center gap-3 text-sm">
               <Show when="signed-out">

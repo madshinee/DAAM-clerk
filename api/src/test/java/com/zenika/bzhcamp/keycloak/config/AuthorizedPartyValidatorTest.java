@@ -28,6 +28,13 @@ class AuthorizedPartyValidatorTest {
         assertThat(validator.validate(jwt(null)).hasErrors()).isFalse();
     }
 
+    @Test
+    void strictMode_rejectsTokenWithoutAzp() {
+        AuthorizedPartyValidator strict = new AuthorizedPartyValidator(List.of("http://localhost:3000"), true);
+        assertThat(strict.validate(jwt(null)).hasErrors()).isTrue();
+        assertThat(strict.validate(jwt("http://localhost:3000")).hasErrors()).isFalse();
+    }
+
     private Jwt jwt(String azp) {
         Jwt.Builder builder = Jwt.withTokenValue("token")
                 .header("alg", "RS256")

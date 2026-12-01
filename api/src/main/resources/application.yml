@@ -1,5 +1,9 @@
 server:
   port: 8091
+  # Do not reveal stack traces or exception messages in error responses
+  error:
+    include-stacktrace: never
+    include-message: never
 
 logging:
   level:
@@ -11,8 +15,11 @@ clerk:
   # Frontend API URL of your Clerk instance, e.g. https://your-app-12.clerk.accounts.dev
   # (Clerk dashboard -> Configure -> API keys -> "Frontend API URL"). No trailing slash.
   issuer: ${CLERK_ISSUER:https://set-CLERK_ISSUER.clerk.accounts.dev}
-  # Origins allowed in the token's "azp" claim (comma-separated). See AuthorizedPartyValidator.
+  # Frontend origins (comma-separated): allowed in the token's "azp" claim AND for CORS.
   authorized-parties: ${CLERK_AUTHORIZED_PARTIES:http://localhost:3000}
+  # Reject tokens without "azp" (secure by default). Browser tokens always carry it; only
+  # tokens minted server-side with the secret key lack it.
+  require-azp: ${CLERK_REQUIRE_AZP:true}
 
 spring:
   security:
