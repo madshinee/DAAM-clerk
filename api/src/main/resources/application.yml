@@ -1,0 +1,29 @@
+server:
+  port: 8091
+
+logging:
+  level:
+    root: INFO
+  pattern:
+    console: "%highlight(%-5level) [%blue(%t)] %yellow(%C{1.}): %msg%n%throwable"
+
+clerk:
+  # Frontend API URL of your Clerk instance, e.g. https://your-app-12.clerk.accounts.dev
+  # (Clerk dashboard -> Configure -> API keys -> "Frontend API URL"). No trailing slash.
+  issuer: ${CLERK_ISSUER:https://set-CLERK_ISSUER.clerk.accounts.dev}
+  # Origins allowed in the token's "azp" claim (comma-separated). See AuthorizedPartyValidator.
+  authorized-parties: ${CLERK_AUTHORIZED_PARTIES:http://localhost:3000}
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${clerk.issuer}
+          jwk-set-uri: ${clerk.issuer}/.well-known/jwks.json
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
