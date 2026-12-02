@@ -1,6 +1,6 @@
-package com.zenika.bzhcamp.keycloak.web;
+package io.github.madshinee.daamclerk.web;
 
-import com.zenika.bzhcamp.keycloak.service.PlanetsService;
+import io.github.madshinee.daamclerk.service.PlanetsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;

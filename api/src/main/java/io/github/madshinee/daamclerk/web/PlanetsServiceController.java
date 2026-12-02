@@ -1,6 +1,6 @@
-package com.zenika.bzhcamp.keycloak.web;
+package io.github.madshinee.daamclerk.web;
 
-import com.zenika.bzhcamp.keycloak.service.PlanetsService;
+import io.github.madshinee.daamclerk.service.PlanetsService;
 
 import jakarta.servlet.http.HttpServletRequest;
 

@@ -11,11 +11,11 @@
 		<relativePath /> <!-- lookup parent from repository -->
 	</parent>
 
-	<groupId>com.zenika.bzhcamp.keycloak</groupId>
+	<groupId>io.github.madshinee</groupId>
 
-	<artifactId>service-springboot</artifactId>
+	<artifactId>daam-clerk-api</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>service-springboot</name>
+	<name>daam-clerk-api</name>
 	
 	<description>Demo Service Spring Boot (Clerk edition)</description>
 	

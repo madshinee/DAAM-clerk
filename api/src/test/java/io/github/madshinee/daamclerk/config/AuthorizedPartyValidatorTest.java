@@ -1,4 +1,4 @@
-package com.zenika.bzhcamp.keycloak.config;
+package io.github.madshinee.daamclerk.config;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;

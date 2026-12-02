@@ -11,7 +11,7 @@ This folder rebuilds the same demo with Clerk:
 
 ## What changed in the API
 
-The API's code is the same. Only these files changed (package names were kept so a `diff` stays readable):
+The API's code is the same. Only these files changed:
 
 | File | Change | Why |
 |---|---|---|
@@ -22,6 +22,7 @@ The API's code is the same. Only these files changed (package names were kept so
 | `OpenApiConfig` | Swagger uses a plain bearer token instead of the Keycloak OAuth2 flow | Clerk is not exposed as an OAuth2 auth server for this app |
 | `PlanetsServiceController` | Removed `logger.info(request.getHeader("Authorization"))` | It logged full bearer tokens (a security bug in the original) |
 | `pom.xml` | Spring Boot 4.2, JaCoCo 0.8.14 | Tests failed on JDK 25 (the original project has the same issue) |
+| Java package | `com.zenika.bzhcamp.keycloak` → `io.github.madshinee.daamclerk` (artifact `daam-clerk-api`) | The old name pointed to Keycloak and to the original author's company |
 
 **The key point:** the resource server only trusts *a signed JWT from a known issuer*. Switching identity provider = changing the issuer, the JWKS URL and how roles are read. Signature checking, the filter chain, the controllers and the tests stay the same.
 

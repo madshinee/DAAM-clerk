@@ -1,4 +1,4 @@
-package com.zenika.bzhcamp.keycloak.service;
+package io.github.madshinee.daamclerk.service;
 
 import java.util.Arrays;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.zenika.bzhcamp.keycloak.config;
+package io.github.madshinee.daamclerk.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

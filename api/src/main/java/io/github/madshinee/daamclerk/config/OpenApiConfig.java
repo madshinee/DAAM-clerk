@@ -1,4 +1,4 @@
-package com.zenika.bzhcamp.keycloak.config;
+package io.github.madshinee.daamclerk.config;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;

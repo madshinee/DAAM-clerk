@@ -1,4 +1,4 @@
-package com.zenika.bzhcamp.keycloak.service;
+package io.github.madshinee.daamclerk.service;
 
 import org.junit.jupiter.api.Test;
 

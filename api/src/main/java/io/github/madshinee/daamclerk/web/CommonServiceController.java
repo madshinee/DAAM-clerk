@@ -1,4 +1,4 @@
-package com.zenika.bzhcamp.keycloak.web;
+package io.github.madshinee.daamclerk.web;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
